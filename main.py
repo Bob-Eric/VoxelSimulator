@@ -4,66 +4,24 @@ import numpy as np
 import open3d as o3d
 import warp as wp
 
-wp.set_device("cuda")
+from core.raycast_kernel import RaycastBVHKernel
+from dataset.map_loader import VoxelMapLoader
+
+wp.set_device("cpu")
+wp.config.enable_backward = False
+np.random.seed(42)  # For reproducibility
 
 voxel_size = 0.1
-max_raycast_distance = 20.0
+max_dist = 20.0
+null_dist = -1.0
 
-ply = o3d.io.read_point_cloud("dataset/tree.ply")
-ply.paint_uniform_color([0.5, 0.5, 0.5])  # Set uniform color for visualization
+map_loader = VoxelMapLoader(voxel_size)
+map_loader.load_ply("data/tree.ply", scale=0.1)
+min_bound, max_bound = map_loader.get_bounds()
+voxel_centers = map_loader.voxelize()
 
-ply.points = o3d.utility.Vector3dVector(
-    np.asarray(ply.points) * 0.1
-)  # Scale down for better visualization
-
-min_bound = ply.get_min_bound()
-max_bound = ply.get_max_bound()
-
-points_np = np.asarray(ply.points)
-radius = voxel_size / 2
-voxel_indices = np.floor((points_np - min_bound) / voxel_size).astype(int)
-unique_indices = np.unique(voxel_indices, axis=0)
-voxel_centers = min_bound + (unique_indices + 0.5) * voxel_size
-
-print(f"Total voxels: {len(voxel_centers)}")
-
-voxel_lowers = voxel_centers - radius
-voxel_uppers = voxel_centers + radius
-
-lowers = wp.from_numpy(voxel_lowers, dtype=wp.vec3)
-uppers = wp.from_numpy(voxel_uppers, dtype=wp.vec3)
-centers = wp.from_numpy(voxel_centers, dtype=wp.vec3)
-
-bvh = wp.Bvh(lowers, uppers)
-
-
-@wp.func
-def raycast(
-    bvh_id: wp.uint64,
-    centers: wp.array(dtype=wp.vec3),
-    start: wp.vec3,
-    direction: wp.vec3,
-) -> wp.float32:
-    query = wp.bvh_query_ray(bvh_id, start, direction)
-    distance = max_raycast_distance
-    bounds_nr = wp.int32(0)
-    while wp.bvh_query_next(query, bounds_nr, max_raycast_distance):
-        # distance = wp.min(distance, wp.length(centers[bounds_nr] - start))
-        distance = wp.min(distance, wp.length(centers[bounds_nr] - start))
-    return distance
-
-
-@wp.kernel
-def perform_raycast(
-    bvh_id: wp.uint64,
-    centers: wp.array(dtype=wp.vec3),
-    start: wp.array(dtype=wp.vec3),
-    direction: wp.array(dtype=wp.vec3),
-    distances: wp.array(dtype=wp.float32),
-):
-    tid = wp.tid()
-    distance = raycast(bvh_id, centers, start[tid], direction[tid])
-    distances[tid] = distance
+raycaster = RaycastBVHKernel(voxel_size, max_dist, null_dist)
+raycaster.build_bvh(voxel_centers)
 
 
 def create_arrow(start, direction, length=1.0):
@@ -95,7 +53,6 @@ def create_arrow(start, direction, length=1.0):
 
 
 def main():
-
     dim = 30
 
     start = (
@@ -110,22 +67,12 @@ def main():
 
     start = wp.from_numpy(start, dtype=wp.vec3)
     direction = wp.from_numpy(direction, dtype=wp.vec3)
-    wp.launch(
-        kernel=perform_raycast,
-        dim=1,
-        inputs=[bvh.id, centers, start, direction],
-        outputs=[distances],
-    )
+    raycaster.raycast(start[:1], direction[:1], distances[:1])  # Warm-up
     wp.synchronize()  # 确保所有计算完成
-    count = 100
+    count = 10
     start_time = time.time()
     for _ in range(count):
-        wp.launch(
-            kernel=perform_raycast,
-            dim=dim,
-            inputs=[bvh.id, centers, start, direction],
-            outputs=[distances],
-        )
+        raycaster.raycast(start, direction, distances)
     wp.synchronize()
     end_time = time.time()
     print("Raycast distances:", distances.numpy())
@@ -145,7 +92,10 @@ def main():
     arrows = []
     start = start.numpy()
     direction = direction.numpy()
-    for i in range(len(start)):
+    MAX_ARROWS = 10  # 最多显示10条射线
+    for i in range(min(len(start), MAX_ARROWS)):
+        if distances.numpy()[i] < 0 or np.allclose(direction[i], -1.0):
+            continue  # 跳过无效射线
         arrow = create_arrow(start[i], direction[i], length=distances.numpy()[i])
         arrows.append(arrow)
 
