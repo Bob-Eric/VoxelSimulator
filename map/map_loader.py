@@ -14,7 +14,7 @@ class VoxelMapLoader:
         if scale != 1.0:
             self.raw_ply.scale(scale, center=(0, 0, 0))
 
-    def voxelize(self):
+    def voxelize(self) -> np.ndarray:
         if self.raw_ply is None:
             raise ValueError("PLY file not loaded")
 
