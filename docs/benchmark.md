@@ -1,31 +1,37 @@
 # 性能测试
 
-在仓库根目录运行。需要测 CPU 时，把 `auto` 换成 `cpu`。
+[项目首页](../README.md) · [配置与数据格式](usage.md)
+
+## 测试方法
+
+在仓库根目录执行[基准测试](../examples/benchmark.py)。`--device auto` 优先使用 CUDA，`--device cpu` 指定 CPU。
 
 ```sh
 uv run python examples/benchmark.py --device auto --repeats 30
 ```
 
-[测试脚本](../examples/benchmark.py)固定机体位置为 (0, 1, 1) 米，俯仰角为 45°。每种传感器先预热 3 帧，随后逐帧计时。相机计到 NumPy 深度数组可用为止，雷达还包括生成有效 XYZ 点云的时间。加载地图、构建 BVH、显示和写文件都在计时范围之外。
+- 地图为 [north_gate.ply](../data/north_gate.ply)，缩放系数 0.1，体素边长 0.03 m，占据体素数 75,991。
+- 机体位置固定为 (0, 1, 1) m，俯仰角为 45°。每种传感器预热 3 帧，独立测量 30 帧。
+- 相机计时至 NumPy 深度数组可用，雷达计时至有效 XYZ 点云生成。均不含地图加载、BVH 构建、显示和文件写入。预览中的 `render_ms` 不含点云转换。
 
-## 北门点云
+## 单帧耗时
 
-将 [north_gate.ply](../data/north_gate.ply) 缩放到原来的 0.1 倍，用 3 厘米的网格体素化，得到 75,991 个占据体素。
+测试环境为 Windows、Intel Core i9-13900H、RTX 4060 Laptop 8 GB、Python 3.12.8、Warp 1.20.1 和 Open3D 0.20.0。
 
-| RTX 4060 Laptop 8 GB，30 帧 | 中位耗时 | P95 |
+| 传感器 | 中位数 | P95 |
 | --- | ---: | ---: |
-| 160 × 90 深度相机 | 0.837 ms | 0.951 ms |
-| 1600 × 900 深度相机 | 9.714 ms | 10.592 ms |
-| 16 × 360 激光雷达 | 0.626 ms | 0.711 ms |
+| 深度相机 160 × 90 | 0.837 ms | 0.951 ms |
+| 深度相机 1600 × 900 | 9.714 ms | 10.592 ms |
+| 激光雷达 16 × 360 | 0.626 ms | 0.711 ms |
 
-测试环境为 Windows、i9-13900H、Python 3.12.8、Warp 1.20.1 和 Open3D 0.20.0。换地图或视角会改变射线命中情况，比较不同版本时请保持这两项一致。
+地图与位姿会影响射线命中率，跨版本对比应使用相同配置。
 
-## CPU 和 CUDA 的结果一致吗？
+## 数值一致性
 
 ```sh
 uv run python -m unittest discover -s tests -v
 ```
 
-[设备对照测试](../tests/test_io.py)使用[北门示例](../examples/north_gate.json)中的移动轨迹，逐帧比较 CPU 和 GPU 的输出。一次完整测试中，34 帧相机和 11 帧雷达的有效掩码都相同。相机深度最大绝对差约为 2.38 × 10⁻⁷ 米，雷达距离相同。没有 CUDA 设备时会跳过设备对照。
+[CPU 与 CUDA 对照测试](../tests/test_io.py)按[北门轨迹](../examples/north_gate.json)逐帧比较测量结果。实测 34 帧相机与 11 帧雷达的有效掩码完全一致，相机深度最大绝对误差约为 2.38 × 10⁻⁷ m，雷达距离最大绝对误差为 0 m。无 CUDA 设备时跳过此项。
 
-[几何测试](../tests/test_simulator.py)另用 NumPy 遍历所有体素求交，检查 BVH 给出的最近命中距离。
+[几何测试](../tests/test_simulator.py)使用 NumPy 穷举射线与体素的交点，验证 BVH 查询返回的最近交点距离。
