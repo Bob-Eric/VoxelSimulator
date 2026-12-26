@@ -1,14 +1,22 @@
 [project]
 name = "voxelsimulator"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.2.0"
+description = "Voxel depth camera and rotating LiDAR simulation with Warp"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12,<3.15"
 dependencies = [
-    "open3d>=0.19.0",
-    "opencv-python>=4.13.0.92",
-    "warp-lang>=1.12.0",
+    "numpy>=2.5.5",
+    "open3d>=0.20.0",
+    "opencv-python>=5.1.0.95",
+    "warp-lang>=1.20.1",
 ]
 
-[dependency-groups]
-dev = ["pybind11-stubgen>=2.5.5"]
+[build-system]
+requires = ["setuptools>=84"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["voxelsimulator"]
+
+[project.scripts]
+voxelsim = "voxelsimulator.cli:main"
