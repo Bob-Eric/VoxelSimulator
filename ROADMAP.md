@@ -1,137 +1,66 @@
-### 阶段一：环境搭建与基础打通 (1-2天) ✅️
+# VoxelSimulator 开发路线图
 
-**目标**：验证 Python 环境下的工具链，确保 Taichi 能够正常调用您的 CPU 和 GPU。
+当前版本 **0.2.0** · 2026-12-26
 
-1. **安装核心库**：`pip install taichi open3d numpy`。
-2. **编写 Hello World**：写一个极简的 Taichi 脚本，分别使用 `ti.init(arch=ti.cpu)` 和 `ti.init(arch=ti.cuda)`，打印设备信息，确保双后端都能正常工作。
-3. **建立项目骨架**：创建新的 Python 目录结构，例如分为 `dataset/`（存放点云/地图文件）、`sensors/`（深度相机、激光雷达类）、`core/`（Taichi 核心计算）和 `utils/`。
+目标是让机器人项目能从静态点云和一串位姿稳定地产生深度图与点云。优先保证几何正确、结果可复现和接口简洁。计算后端继续使用 Warp，保留 CPU 和 CUDA 两条执行路径。
 
-### 阶段二：数据管道重构 (2-3天) ✅️
+## 当前进度
 
-**目标**：剥离原 C++ 代码中的地图加载逻辑，使用 Open3D 接管数据 I/O。
+| 里程碑 | 状态 | 验收依据 |
+| --- | --- | --- |
+| 0.1 原型 | 已归档 | Bob-Eric 在 AI 辅助下开发的版本保存在 [archive/bob-eric-ai-assisted-2026-04](https://github.com/Bob-Eric/VoxelSimulator/tree/archive/bob-eric-ai-assisted-2026-04)，基线为 `db3e3ed` |
+| 0.2 静态地图与求交 | 已实现 | PLY、内存点云和 NPZ 地图，体素阈值、有限镜像扩展，BVH 查询和精确表面求交，随机射线与 NumPy 穷举结果对照 |
+| 0.2 传感器 | 已实现 | 4 米正对平面的中心、离轴深度均为 4 米，验证雷达量程、外参、遮挡、边界和点云重建 |
+| 0.2 连续仿真 | 已实现 | 多传感器共用地图，按仿真时间调度，100 Hz 输入在闭区间 [0, 1] 秒内产生 34 帧相机、11 帧雷达 |
+| 0.2 场景和数据 | 已实现 | 五类内置场景、随机位姿净空检查、用户轨迹、NPZ 读写、16 位 PNG 导出、从独立目录回放 |
+| 0.2 工程化 | 本机验证通过 | Python 包、命令行、无窗口示例、19 项测试和分传感器基准。其他操作系统的运行验证待完成 |
 
-1. **点云/网格加载**：使用 Open3D (`o3d.io.read_point_cloud` 或 `read_triangle_mesh`) 读取您现有的测试场景（如原代码中的 `.ply` 或地图文件）。
-2. **数据预处理**：在 Python 端利用 Open3D 进行必要的体素下采样（Voxel Downsampling），去除冗余点，提取点云的 XYZ 坐标为 NumPy 数组 (`np.asarray(pcd.points)`)。
-3. **可视化验证**：编写一个简单的脚本，用 `o3d.visualization.draw_geometries` 将加载的地图显示出来，确保坐标系与原来 C++ 版本一致（注意右手系/左手系及 Z 轴朝向）。
+使用说明见 [README](README.md)。本轮没有编译旧 C++ 项目。旧版在体素中心量化测量值，新版取首个表面交点，图像数值会改变。历史训练数据应区分生成器版本、深度定义和无效值编码。
 
-### 阶段三：构建点云的底层 BVH 加速结构 ✅️
-**目标**：将 Open3D 加载的无序点云，转化为 Warp GPU 内存中的层次包围盒（BVH）树。
+## 0.2 本机验证记录
 
-* **步骤 3.1：点云膨胀预处理 (Python 端)**
-    您从 Open3D 拿到的点云是一个 `(N, 3)` 的 NumPy 数组。为了建树，我们需要给每个点赋予一个极小的体积。
-    ```python
-    import numpy as np
-    import warp as wp
-    
-    wp.init() # 初始化 Warp
-    
-    # 假设 points_np 是从 Open3D 获取的点云数组
-    # points_np = np.asarray(pcd.points)
-    
-    # 设定膨胀半径（这是该方案唯一需要调参的地方，比如 5 厘米）
-    radius = 0.05 
-    
-    # 计算每个点对应的 AABB 最小角点和最大角点
-    lowers_np = points_np - radius
-    uppers_np = points_np + radius
-    ```
+Windows，Python 3.12.8，Warp 1.20.1，Open3D 0.20.0，i9-13900H，RTX 4060 Laptop 8 GB。北门点云缩放 0.1，体素边长 0.03 米，共 75,991 个占据体素。
 
-* **步骤 3.2：数据上传与建树 (Warp 端)**
-    将 NumPy 数组零拷贝（或低开销）地转移到 GPU 显存，并一键构建 BVH。
-    ```python
-    # 转换为 Warp 的 vec3 数组
-    lowers_wp = wp.array(lowers_np, dtype=wp.vec3)
-    uppers_wp = wp.array(uppers_np, dtype=wp.vec3)
-    
-    # 构建硬件级 BVH 树 (这步极快，完全可以在初始化时完成)
-    bvh = wp.Bvh(lowers_wp, uppers_wp)
-    ```
+- [北门序列](examples/north_gate.json) 的 CPU 与 CUDA 回放逐帧对比，命中掩码一致。相机最大绝对差约 2.38 × 10⁻⁷ 米，雷达距离在本次测试中一致。
+- [基准脚本](examples/benchmark.py) 固定机体位置 (0, 1, 1)，俯仰角 45°，各预热 3 帧后采集 30 帧。计时包含位姿、求交、结果回传和雷达点云生成，排除初始化、磁盘和显示。
 
----
+| CUDA 采集项 | 中位耗时 | P95 |
+| --- | ---: | ---: |
+| 160 × 90 相机 | 0.837 ms | 0.951 ms |
+| 16 × 360 雷达 | 0.626 ms | 0.711 ms |
+| 1600 × 900 相机 | 9.714 ms | 10.592 ms |
 
-### 阶段四：编写传感器并行光线投射 (Ray Casting) 核心 ✅️
-**目标**：利用 Warp 的 `@wp.kernel` 替代您原先的 CUDA `for` 循环，实现极速求交。
+这些数据用于同场景回归。硬件功耗、命中率和姿态都会影响耗时，不能直接换算为相对旧版的加速倍数。
 
-* **步骤 4.1：编写基础的光线求交 Kernel**
-    在这个 Kernel 中，每一个 GPU 线程将负责发射一根光线。
-    ```python
-    @wp.kernel
-    def ray_cast_bvh_kernel(
-        bvh_id: wp.uint64,               # BVH 的内存指针
-        ray_origins: wp.array(dtype=wp.vec3), # 所有射线的起点
-        ray_dirs: wp.array(dtype=wp.vec3),    # 所有射线的方向 (需归一化)
-        max_dist: float,                 # 传感器的最大量程
-        hit_distances: wp.array(dtype=float)  # 输出结果数组
-    ):
-        # 获取当前处理的射线索引 (相当于 CUDA 的 threadIdx)
-        tid = wp.tid()
-        
-        ro = ray_origins[tid]
-        rd = ray_dirs[tid]
-        
-        # 发起 BVH 射线查询
-        query = wp.bvh_query_ray(bvh_id, ro, rd, max_dist)
-        
-        # 初始化结果为 0 (表示未击中)
-        dist = float(0.0)
-        
-        # 判断是否击中了任何一个点的 AABB 包围盒
-        if wp.bvh_query_hit(query):
-            dist = query.t_min # 获取到最近交点的距离
-            
-        hit_distances[tid] = dist
-    ```
+## 0.3 跨平台与发布验证
 
----
+1. 在 Windows、Linux x86-64 和 Apple Silicon macOS 上验证干净环境安装。优先 Python 3.12，补测项目声明的 3.13 与 3.14。无 GPU 时 CPU 测试必须通过，CUDA 专项允许跳过。
+2. 在真实桌面环境验证深度窗口、三维点云、Esc 退出和无显示环境下的批处理。已有无窗口检查覆盖颜色映射和几何构造。
+3. 将 CPU 测试接入持续集成，发布前在实际 NVIDIA 设备跑一次北门对照。保留基准记录，只有实际工作负载超出时间或内存预算时才专项优化。
 
-### 阶段五：传感器物理模型生成 (相机与 LiDAR)
-**目标**：生成 `ray_origins` 和 `ray_dirs` 数组。
+**验收**　从空环境安装发行包，不依赖源码工作目录，即可运行房间示例并将数据导出后独立回放。平台矩阵逐项标出已验证和未验证的组合。
 
-* **步骤 5.1：深度相机阵列生成**
-    如果是分辨率为 `W x H` 的深度相机，您需要根据相机的内参（焦距 `fx, fy`，中心点 `cx, cy`）计算出局部坐标系下的射线方向，然后乘以相机的外参（旋转矩阵 `R`）转换到世界坐标系。
-    *(建议：您可以再写一个 `@wp.kernel`，专门根据像素索引 `(u, v)` 并行计算出世界坐标系下的 `ray_dirs`)*。
+## 0.4 批量采集与旧数据迁移
 
-* **步骤 5.2：激光雷达 (LiDAR) 阵列生成**
-    
-    如果是 LiDAR，比如 64 线。您需要根据垂直俯仰角（Pitch，分布在 -25° 到 +15°）和水平方位角（Yaw，0 到 360°），利用球坐标系到笛卡尔坐标系的转换公式：
-    * $x = \cos(\text{pitch}) \times \cos(\text{yaw})$
-    * $y = \cos(\text{pitch}) \times \sin(\text{yaw})$
-    * $z = \sin(\text{pitch})$
-    同样利用 `@wp.kernel` 快速生成几万根射线的方向数组。
+- 给数据集记录显式格式版本、生成器版本和完整参数，支持中断后按最后一个完整样本续写。
+- 提供多场景批量采集入口，同一主种子可重建每个场景和位姿。检查机体包络及传感器安装偏移，目前只对独立采样的机体原点做净空检查。
+- 根据旧训练代码需要提供归一化 PNG 读取适配。旧数据编码与新毫米编码必须显式选择，并用数值已知的测试图验证。
 
----
+**验收**　在两个随机场景各采集 100 个样本。中断并恢复后，帧号、位姿、有效掩码及有效深度与连续采集一致。
 
-### 阶段六：主循环、回传与可视化
-**目标**：将运动位姿与渲染串联，形成闭环仿真。
+## 1.0 稳定接口与外部集成
 
-* **步骤 6.1：Python 端主循环组装**
-    ```python
-    # 分配输出数组 (假设单帧有 N_rays 根射线)
-    N_rays = W * H  # 或 LiDAR 的点数
-    hit_distances_wp = wp.zeros(N_rays, dtype=float)
-    
-    # 模拟传感器运动循环
-    for frame in range(100):
-        # 1. 更新传感器当前位姿，生成新的 ray_origins 和 ray_dirs 数组
-        # update_rays(current_pose, ray_origins_wp, ray_dirs_wp)
-        
-        # 2. 调用核心发射 Kernel
-        wp.launch(
-            kernel=ray_cast_bvh_kernel,
-            dim=N_rays, # 启动 N_rays 个线程
-            inputs=[bvh.id, ray_origins_wp, ray_dirs_wp, 100.0, hit_distances_wp]
-        )
-        
-        # 3. 将结果拷贝回 CPU/NumPy
-        depth_array = hit_distances_wp.numpy()
-        
-        # 4. 可视化
-        # - 如果是深度相机，可以用 reshape(H, W) 后用 OpenCV imshow
-        # - 如果是点云，可以根据深度值逆向计算出三维坐标，更新到 Open3D 窗口
-    ```
+- 固定 `VoxelMap`、`Pose`、`Simulator`、`Frame` 的公开接口与数据格式。用可运行的迁移示例说明旧模块和新入口的对应关系。
+- 将 ROS 接口放在独立适配层。接收带时间戳的里程计，输出深度图、相机标定和雷达点云，核对光学坐标系、时间戳与坐标变换。核心包继续允许无 ROS 安装。
+- 经过离线轨迹对照后再评估噪声、运动畸变和动态物体。跨厂商 GPU 后端和无限镜像地图暂缓，避免长期维护两套求交逻辑。
 
-### 实施建议与防坑指南：
+**验收**　同一条输入轨迹通过 Python API、命令行和外部适配器时，采样时刻、传感器外参及有效测量在规定容差内一致。
 
-1.  **先跑单根射线**：在完成阶段四后，先不要急着生成整个相机的射线。手写 1 根起点和方向确定的射线，打向点云，打印出距离，确保 `bvh_query_ray` 工作正常。
-2.  **射线方向必须归一化**：在输入到 `wp.bvh_query_ray` 之前，务必确保您的 `ray_dirs` 向量的模长为 1（Normalized），否则算出来的距离（t_min）会因为方向向量的缩放而产生严重误差。
-3.  **微调 `radius` 参数**：当您成功渲染出第一张深度图后，您可能会发现图像上有一些“黑色的噪点”（射线刚好从点云缝隙中穿过去了）。此时您可以适当调大步骤 3.1 中的 `radius`，直到深度图变得密实且边缘不至于过于臃肿，找到一个视觉和物理上都完美的平衡点。
+## 维护入口
+
+| 修改目标 | 主要文件 | 回归检查 |
+| --- | --- | --- |
+| 体素化与地图规则 | [scene.py](voxelsimulator/scene.py)、[scenes.py](voxelsimulator/scenes.py) | 阈值、边界、镜像与随机种子 |
+| 相机、雷达和坐标变换 | [sensors.py](voxelsimulator/sensors.py)、[raycast.py](voxelsimulator/raycast.py) | 平面、盲区、平行射线、穷举参考、设备对照 |
+| 时间与挂载 | [simulator.py](voxelsimulator/simulator.py) | 多频采样、时间跳变、重置、旧帧独立性 |
+| 采集与回放 | [sampling.py](voxelsimulator/sampling.py)、[export.py](voxelsimulator/export.py)、[cli.py](voxelsimulator/cli.py) | 净空、量纲、回放、已有目录保护 |
