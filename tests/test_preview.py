@@ -65,8 +65,12 @@ class PreviewTests(unittest.TestCase):
                     np.array_equal(first[230:360, 920:1380], later[230:360, 920:1380])
                 )
 
-    def test_timing_follows_each_sensor_frame(self):
-        config = {"scene": {"voxel_size": 0.5}, "lidar": {"hz": 1}}
+    def test_preview_dimensions_and_per_frame_timing(self):
+        config = {
+            "scene": {"voxel_size": 0.5},
+            "camera": {"model": {"width": 320, "height": 180}},
+            "lidar": {"hz": 1, "model": {"channels": 32, "h_res": 0.5}},
+        }
         sim, scene = build(config, Path.cwd(), "cpu")
         view = Viewer(scene, np.zeros((2, 3)))
         with patch(
@@ -78,6 +82,8 @@ class PreviewTests(unittest.TestCase):
         with patch("voxelsimulator.viewer._text") as draw_text:
             view.draw(frames, paused=True)
         labels = [call.args[1] for call in draw_text.call_args_list]
+        self.assertIn("320 x 180", labels)
+        self.assertIn("720 x 32", labels)
         self.assertIn("3.00 ms", labels)
         self.assertIn("2.00 ms", labels)
         self.assertIn("Paused", labels)

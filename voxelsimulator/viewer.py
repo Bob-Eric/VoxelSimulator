@@ -204,6 +204,7 @@ class Viewer:
         title = "Camera depth" if camera else "LiDAR range"
         rows, cols = frame.values.shape
         _text(image, title, (left, top), 0.76)
+        _text(image, f"{cols} x {rows}", (left + 192, top), 0.66, MUTED)
         if frame.render_ms is not None:
             label = f"{frame.render_ms:.2f} ms"
             _text(image, label, (left + width, top), 0.72, MUTED, right=True)
