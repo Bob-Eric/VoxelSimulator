@@ -1,4 +1,4 @@
-"""Run an unpaced simulation from a JSON configuration or a built-in scene."""
+"""Capture a dataset or preview a scene with a moving sensor rig."""
 
 import argparse
 import json
@@ -101,6 +101,16 @@ def run(config, base, args):
     if unknown := config.keys() - allowed:
         raise ValueError(f"unknown configuration keys: {sorted(unknown)}")
     sim, scene = build(config, base, args.device)
+    if not args.show or args.output:
+        _capture(sim, scene, config, args)
+    if args.show:
+        from .preview import play
+
+        play(sim, scene, config)
+
+
+def _capture(sim, scene, config, args):
+    """Complete any finite export before starting the independent display loop."""
     poses = trajectory(config, scene)
     # Validate frame options before creating an output directory.
     first = next(poses)
@@ -134,11 +144,6 @@ def run(config, base, args):
                     "sensors": list(frames),
                 }
             )
-        if args.show and "camera" in frames:
-            from .viewer import show_depth
-
-            if not show_depth(frames["camera"]):
-                break
     if output:
         (output / "trajectory.json").write_text(
             json.dumps(steps, indent=2), encoding="utf-8"
@@ -149,10 +154,6 @@ def run(config, base, args):
         )
     if elapsed:
         print(f"Median active step after first frame: {np.median(elapsed):.3f} ms")
-    if args.show:
-        from .viewer import show_scene
-
-        show_scene(scene, latest)
 
 
 def main():
@@ -171,7 +172,9 @@ def main():
         "--png", action="store_true", help="also export camera depth as uint16 mm"
     )
     parser.add_argument(
-        "--show", action="store_true", help="preview depth and final 3D point cloud"
+        "--show",
+        action="store_true",
+        help="loop a live 3D and 2D preview after any finite export",
     )
     args = parser.parse_args()
     if args.png and not args.output:

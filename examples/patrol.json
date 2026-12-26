@@ -1,0 +1,13 @@
+{
+  "scene": {"kind": "forest", "seed": 3, "count": 24, "voxel_size": 0.1, "tree": "../data/tree.ply"},
+  "xyz": [0, 0, 1.7],
+  "rpy_deg": [0, 0, 18],
+  "camera": {
+    "model": {"width": 480, "height": 270, "fx": 265},
+    "mount": {"xyz": [0.25, 0, 0], "rpy_deg": [0, 8, 0]}
+  },
+  "lidar": {
+    "model": {"channels": 32, "h_res": 0.5, "v_range": [-22, 16]},
+    "mount": {"xyz": [0, 0, 0.25]}
+  }
+}

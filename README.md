@@ -7,17 +7,33 @@
 在仓库根目录运行。建议使用 Python 3.12 和 uv。仓库锁定了 Open3D 0.20、Warp 1.20.1、NumPy 2.5.5 和 OpenCV 5.1，Open3D 已自带类型提示。
 
 ```shell
-uv sync --locked
-uv run --locked voxelsim --scene room --device cpu
-uv run --locked voxelsim --config examples/north_gate.json --output runs/gate --png
-uv run --locked voxelsim --config runs/gate/config.json --show
+uv sync
+uv run voxelsim --config examples/patrol.json --show
+uv run voxelsim --scene room --device cpu
+uv run voxelsim --config examples/north_gate.json --output runs/gate --png
+uv run voxelsim --config runs/gate/config.json
 ```
 
-第二条命令应在封闭房间内得到 14,400 个有效像素和 5,760 个雷达点。第三条命令生成 1 秒的双传感器数据，含起止时刻。输出目录必须是新目录。最后一条命令需要桌面环境，会预览深度并显示末次采集的三维点云。
+森林巡航示例需要桌面环境，按 Esc 退出。房间示例应得到 14,400 个有效像素和 5,760 个雷达点。最后两条命令生成并回放北门场景 1 秒的双传感器数据，含起止时刻。输出目录必须是新目录。
 
-- 可以用 `uv run --locked python main.py` 代替 `uv run --locked voxelsim`。
+- 可以用 `uv run python main.py` 代替 `uv run voxelsim`。
 - `--device auto` 优先使用可用的 CUDA 设备，否则使用 CPU。也可指定 `cpu`、`cuda` 或 `cuda:1`。首次运行会编译内核。
-- `--frames N` 覆盖机体采样次数。显式轨迹使用自身时间戳。仿真按输入时间推进，不等待真实时钟。
+- 采集时用 `--frames N` 覆盖机体采样次数。显式轨迹使用自身时间戳。批处理按输入时间推进，不等待真实时钟。
+
+## 双视图预览
+
+运行 `uv run voxelsim --show` 直接查看房间，或通过 `--config examples/patrol.json` 在树木间巡航。左侧是可交互的三维正交视图，灰蓝色点代表静态地图，青色线代表机体轨迹。相机视锥和雷达圆环显示安装位置，白色箭头指向各自的前方。彩色点来自当前有效回波。右侧显示相机光轴深度与雷达距离图，分别标注采样时刻。单传感器模式下只显示启用的图像。
+
+| 操作 | 效果 |
+| --- | --- |
+| 左键拖动、右键拖动、滚轮 | 旋转、平移、缩放三维视角，不改变传感器测量 |
+| 空格 | 暂停或继续，暂停时仍可观察三维点云 |
+| R | 恢复初始观察视角 |
+| Esc、Q 或关闭窗口 | 退出预览 |
+
+两侧共用固定色标，暖色近、蓝色远，黑色代表无效值。雷达图从左到右是水平角，从上到下是高到低的仰角。为保证交互流畅，三维视图可抽稀显示点，采集和导出保留原始分辨率。
+
+预览按墙钟时间循环，默认每 12 秒沿椭圆巡航一圈。配置中有多个 `trajectory` 路点时，预览对位置和姿态角插值并往返播放，时间戳须严格递增。自动路径不检查碰撞，自定义地图可指定路点。预览不按 `frames`、`velocity` 或随机采样参数停止或跳转。若同时指定 `--output`，先按原配置采集一次，再进入独立的预览循环。需要复现导出数据时请直接运行输出目录的配置并省略 `--show`。
 
 ## Python 接口
 
@@ -61,6 +77,7 @@ print(frame.values.shape, frame.valid.sum())
 
 | 配置 | 用途 |
 | --- | --- |
+| [patrol.json](examples/patrol.json) | 搭配 `--show` 循环巡航，480 × 270 相机与 32 线雷达共用森林地图 |
 | [north_gate.json](examples/north_gate.json) | 100 Hz 机体输入，33 Hz 相机和 10 Hz 雷达，匀速移动 |
 | [camera_hd.json](examples/camera_hd.json) | 单相机 1600 × 900，复现原演示的位姿与内参 |
 | [forest.json](examples/forest.json) | 用 tree.ply 生成森林，输入带时间戳的三个位姿 |
