@@ -7,19 +7,21 @@ from .sensors import DepthCamera
 
 WIDTH, HEIGHT, SPLIT = 1440, 820, 880
 # OpenCV colors are BGR. Use a common metric scale for the world and both images.
-BG = (25, 18, 12)
-PANEL = (34, 26, 19)
-LINE = (61, 49, 39)
+BG = (23, 21, 19)
+PANEL = (30, 28, 26)
 TEXT = (247, 242, 230)
-MUTED = (181, 161, 140)
+MUTED = (205, 200, 193)
 MINT = (195, 226, 74)
 GOLD = (95, 199, 255)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 AA = cv2.LINE_AA
 
 
-def _text(image, label, xy, size=0.52, color=TEXT, thickness=1):
-    cv2.putText(image, label, xy, FONT, size, color, thickness, AA)
+def _text(image, label, xy, size, color=TEXT, *, right=False):
+    if right:
+        (width, _), _ = cv2.getTextSize(label, FONT, size, 1)
+        xy = (xy[0] - width, xy[1])
+    cv2.putText(image, label, xy, FONT, size, color, 1, AA)
 
 
 def _palette():
@@ -48,7 +50,7 @@ COLORS = _palette()
 
 def _colors(values, limit):
     index = np.clip(np.nan_to_num(values) * (255 / limit), 0, 255).astype(np.uint8)
-    pixels = COLORS[index]
+    pixels = COLORS.take(index, axis=0)
     pixels[~np.isfinite(values)] = (15, 11, 7)
     return pixels
 
@@ -58,11 +60,10 @@ def _line(image, points, color, width=1, closed=False):
 
 
 class Viewer:
-    def __init__(self, scene, track, device):
-        self.device = device
+    def __init__(self, scene, track):
         self.track = track
-        self.count = len(scene.indices)
-        self.map_points = scene.centers[:: max(1, int(np.ceil(self.count / 150000)))]
+        stride = max(1, int(np.ceil(len(scene.indices) / 150000)))
+        self.map_points = scene.centers[::stride]
         low = np.minimum(self.map_points.min(axis=0), track.min(axis=0))
         high = np.maximum(self.map_points.max(axis=0), track.max(axis=0))
         self.center = (low + high) / 2
@@ -111,13 +112,13 @@ class Viewer:
                 [0, -np.cos(e)],
             ]
         )
-        self.scale = self.zoom * 800 / self.span
-        self.offset = np.array([SPLIT / 2, 343]) + self.pan
-        image = np.full((690, SPLIT, 3), BG, np.uint8)
+        self.scale = self.zoom * 845 / self.span
+        self.offset = np.array([SPLIT / 2, HEIGHT / 2]) + self.pan
+        image = np.full((HEIGHT, SPLIT, 3), BG, np.uint8)
         points = self.map_points
         z = points[:, 2]
         heights = (z - z.min()) / max(1e-6, np.ptp(z))
-        color = np.array([58, 44, 31]) + heights[:, None] * [60, 48, 37]
+        color = np.array([54, 47, 40]) + heights[:, None] * [68, 62, 55]
         xy = self.project(points)
         inside = self._inside(xy, image)
         x, y = xy[inside].T
@@ -127,8 +128,8 @@ class Viewer:
         for vector, label, tint in zip(
             self.basis, "XYZ", [(96, 121, 243), MINT, (255, 170, 96)]
         ):
-            end = (np.array([68, 615]) + vector * 35).astype(int)
-            cv2.arrowedLine(image, (68, 615), end, tint, 2, AA, tipLength=0.22)
+            end = (np.array([68, HEIGHT - 68]) + vector * 35).astype(int)
+            cv2.arrowedLine(image, (68, HEIGHT - 68), end, tint, 2, AA, tipLength=0.22)
             _text(image, label, end + (vector * 13).astype(int) + (-4, 4), 0.4, tint)
         self.background = image
 
@@ -202,8 +203,10 @@ class Viewer:
         camera = isinstance(frame.sensor, DepthCamera)
         title = "Camera depth" if camera else "LiDAR range"
         rows, cols = frame.values.shape
-        _text(image, title, (left, top), 0.68, TEXT, 2)
-        _text(image, f"{cols} x {rows}", (left + width - 125, top), 0.51, MUTED)
+        _text(image, title, (left, top), 0.76)
+        if frame.render_ms is not None:
+            label = f"{frame.render_ms:.2f} ms"
+            _text(image, label, (left + width, top), 0.72, MUTED, right=True)
         if camera:
             factor = min(height / rows, width / cols)
             w, h = max(1, round(cols * factor)), max(1, round(rows * factor))
@@ -215,22 +218,12 @@ class Viewer:
         x = left + (width - w) // 2
         y = top + 21 + (height - h) // 2
         image[y : y + h, x : x + w] = _colors(pixels, self.limit)
-        cv2.rectangle(image, (x - 1, y - 1), (x + w, y + h), LINE)
-        label = f"{frame.valid.sum():,} valid    /    {100 * frame.valid.mean():.1f}%"
-        _text(image, label, (left, top + height + 48), 0.51, MUTED)
-        _text(
-            image,
-            f"{frame.timestamp:7.2f} s",
-            (left + width - 90, top + height + 48),
-            0.49,
-            MINT,
-        )
 
-    def draw(self, frames, seconds, paused=False):
+    def draw(self, frames, *, paused=False):
         if self.background is None:
             self._map()
-        image = np.full((HEIGHT, WIDTH, 3), BG, np.uint8)
-        world = image[70:760, :SPLIT]
+        image = np.empty((HEIGHT, WIDTH, 3), np.uint8)
+        world = image[:, :SPLIT]
         world[:] = self.background
         layer = np.zeros_like(world)
         for frame in frames.values():
@@ -242,55 +235,18 @@ class Viewer:
         _line(world, path, MINT, 2)
         for frame in reversed(frames.values()):
             self._sensor(world, frame)
-        image[70:760, SPLIT:] = PANEL
+
+        image[:, SPLIT:] = PANEL
         if len(frames) == 2:
-            self._raster(image, frames["camera"], 118, 279)
-            self._raster(image, frames["lidar"], 510, 100)
+            self._raster(image, frames["camera"], 85, 279)
+            self._raster(image, frames["lidar"], 470, 134)
         else:
-            frame = next(iter(frames.values()))
-            self._raster(image, frame, 185, 320)
-            x, y, z = frame.pose.translation
-            _text(
-                image,
-                f"XYZ    {x:.2f}    {y:.2f}    {z:.2f} m",
-                (SPLIT + 32, 611),
-                0.55,
-                TEXT,
-            )
+            self._raster(image, next(iter(frames.values())), 160, 384)
+
         left, right = SPLIT + 32, WIDTH - 32
-        image[695:706, left:right] = cv2.resize(COLORS[None], (right - left, 11))
-        _text(image, "0 m", (left, 733), 0.47, MUTED)
-        _text(image, "Black = no return", (left + 165, 733), 0.45, MUTED)
-        _text(image, f"{self.limit} m+", (right - 62, 733), 0.47, MUTED)
-        for y in [69, 759]:
-            cv2.line(image, (0, y), (WIDTH, y), LINE)
-        _text(image, "VoxelSimulator", (30, 45), 0.87, TEXT, 2)
-        _text(
-            image,
-            f"{self.device.upper()}    /    {self.count:,} voxels",
-            (285, 43),
-            0.53,
-            MUTED,
-        )
-        cv2.circle(image, (1195, 36), 5, GOLD if paused else MINT, -1, AA)
-        _text(
-            image,
-            "PAUSED" if paused else "LIVE",
-            (1210, 43),
-            0.53,
-            GOLD if paused else MINT,
-        )
-        _text(image, f"{seconds:8.2f} s", (1303, 43), 0.54)
-        _text(image, "3D  /  World", (30, 109), 0.58)
-        _text(image, "Flight path", (30, 137), 0.49, MINT)
-        _text(image, "Sensor", (147, 137), 0.49, GOLD)
-        _text(
-            image,
-            "Drag  Rotate      Right drag  Pan      Wheel  Zoom      R  Reset view",
-            (30, 797),
-            0.53,
-            MUTED,
-        )
-        _text(image, "Space  Resume" if paused else "Space  Pause", (left, 797), 0.53)
-        _text(image, "Esc  Close", (right - 98, 797), 0.53)
+        image[710:720, left:right] = cv2.resize(COLORS[None], (right - left, 10))
+        _text(image, "0 m", (left, 754), 0.59, MUTED)
+        _text(image, f"{self.limit} m", (right, 754), 0.59, MUTED, right=True)
+        if paused:
+            _text(image, "Paused", (32, 52), 0.72)
         return image

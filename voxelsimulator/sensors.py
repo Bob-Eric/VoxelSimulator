@@ -133,6 +133,7 @@ class Frame:
     pose: Pose
     timestamp: float
     values: np.ndarray  # Camera axial depth or LiDAR range. NaN marks invalid returns.
+    render_ms: float | None = None  # Local wall time, omitted from saved measurements.
 
     @property
     def valid(self):

@@ -99,5 +99,6 @@ class Raycaster:
             ],
             outputs=[output],
         )
-        # A completed frame must remain valid after the next launch, including on CPU.
-        return output.numpy().copy()
+        # CUDA already copies to host. Only CPU arrays alias the reusable buffer.
+        values = output.numpy()
+        return values.copy() if self.device.is_cpu else values

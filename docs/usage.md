@@ -47,6 +47,8 @@ uv run voxelsim --scene pillars --show
 
 `frame.valid` 是与测量数组同形状的布尔掩码。`frame.points()` 按行提取有效点，默认输出传感器坐标，`world=True` 输出世界坐标。每帧共用一个位姿，雷达转动一圈期间的机体运动尚未模拟。
 
+预览里的耗时取自 `frame.render_ms`。从计算传感器位姿开始，计到 NumPy 测量数组可用为止。相机和雷达各自更新，暂停时保留当前读数。首帧可能包含 Warp 编译时间。这个数值不写入数据集，从文件读回时为 `None`。
+
 ## 连续采样
 
 ```python

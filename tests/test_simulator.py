@@ -109,6 +109,7 @@ class GeometryTests(unittest.TestCase):
         if not wp.is_cuda_available():
             self.skipTest("no CUDA device")
         cpu, gpu = wall(), wall("cuda:0")
+        first = gpu.render("cam")
         for name in ("cam", "scan"):
             for pose in (Pose(), Pose([1, 0, 0]), Pose([0, 0.5, 0])):
                 np.testing.assert_allclose(
@@ -116,3 +117,4 @@ class GeometryTests(unittest.TestCase):
                     cpu.render(name, pose).values,
                     atol=1e-5,
                 )
+        np.testing.assert_allclose(first.values, [[4, 4, np.nan]])

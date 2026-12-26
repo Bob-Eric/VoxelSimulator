@@ -1,6 +1,7 @@
 """Frame scheduling uses caller-provided simulation time, in seconds."""
 
 from dataclasses import dataclass
+from time import perf_counter
 
 import numpy as np
 import warp as wp
@@ -66,6 +67,7 @@ class Simulator:
     ) -> Frame:
         """Render immediately, without changing the scheduler."""
         slot = self._mounts[name]
+        start = perf_counter()
         pose = body.compose(slot.pose)
         data = self._caster.render(
             slot.rays,
@@ -75,8 +77,9 @@ class Simulator:
             slot.maximum,
             slot.output,
         )
-        shape = slot.sensor.directions.shape[:2]
-        return Frame(slot.sensor, pose, timestamp, data.reshape(shape))
+        values = data.reshape(slot.sensor.directions.shape[:2])
+        render_ms = (perf_counter() - start) * 1000
+        return Frame(slot.sensor, pose, timestamp, values, render_ms)
 
     def reset(self) -> None:
         self._start = self._last = None

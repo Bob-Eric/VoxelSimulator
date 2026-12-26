@@ -65,7 +65,7 @@ def play(sim, scene, config):
     track = np.array(
         [path.pose(t).translation for t in np.linspace(0, path.period, 121)]
     )
-    viewer = Viewer(scene, track, str(sim.device))
+    viewer = Viewer(scene, track)
     sim.reset()
     window = "VoxelSimulator"
     cv2.namedWindow(window, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
@@ -79,7 +79,7 @@ def play(sim, scene, config):
             start = perf_counter()
             if not paused:
                 frames.update(sim.step(elapsed, path.pose(elapsed)))
-            cv2.imshow(window, viewer.draw(frames, elapsed, paused))
+            cv2.imshow(window, viewer.draw(frames, paused=paused))
             delay = max(1, round(1000 * (1 / 30 - (perf_counter() - start))))
             key = cv2.waitKey(delay) & 0xFF
             if (

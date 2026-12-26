@@ -47,23 +47,40 @@ class PreviewTests(unittest.TestCase):
                 sim, scene = build(config, Path.cwd(), "cpu")
                 path = PreviewPath(config, scene)
                 track = np.array([path.pose(t).translation for t in range(13)])
-                view = Viewer(scene, track, "cpu")
+                view = Viewer(scene, track)
                 frames = sim.step(0, path.pose(0))
-                first = view.draw(frames, 0)
+                first = view.draw(frames)
                 self.assertEqual(first.shape, (HEIGHT, WIDTH, 3))
                 view.mouse(cv2.EVENT_LBUTTONDOWN, 400, 300, 0, None)
                 view.mouse(cv2.EVENT_MOUSEMOVE, 525, 370, cv2.EVENT_FLAG_LBUTTON, None)
                 view.mouse(cv2.EVENT_LBUTTONUP, 525, 370, 0, None)
                 view.mouse(cv2.EVENT_MOUSEWHEEL, 300, 300, 120, None)
-                rotated = view.draw(frames, 0)
+                rotated = view.draw(frames)
                 self.assertFalse(np.array_equal(first[:, :SPLIT], rotated[:, :SPLIT]))
                 np.testing.assert_array_equal(first[:, SPLIT:], rotated[:, SPLIT:])
                 view.reset()
-                np.testing.assert_array_equal(first, view.draw(frames, 0))
-                later = view.draw(sim.step(3, path.pose(3)), 3)
+                np.testing.assert_array_equal(first, view.draw(frames))
+                later = view.draw(sim.step(3, path.pose(3)))
                 self.assertFalse(
                     np.array_equal(first[230:360, 920:1380], later[230:360, 920:1380])
                 )
+
+    def test_timing_follows_each_sensor_frame(self):
+        config = {"scene": {"voxel_size": 0.5}, "lidar": {"hz": 1}}
+        sim, scene = build(config, Path.cwd(), "cpu")
+        view = Viewer(scene, np.zeros((2, 3)))
+        with patch(
+            "voxelsimulator.simulator.perf_counter",
+            side_effect=[0, 0.001, 1, 1.002, 2, 2.003],
+        ):
+            frames = sim.step(0)
+            frames.update(sim.step(0.5))
+        with patch("voxelsimulator.viewer._text") as draw_text:
+            view.draw(frames, paused=True)
+        labels = [call.args[1] for call in draw_text.call_args_list]
+        self.assertIn("3.00 ms", labels)
+        self.assertIn("2.00 ms", labels)
+        self.assertIn("Paused", labels)
 
     def test_show_does_not_repeat_dataset(self):
         with (

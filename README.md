@@ -4,7 +4,9 @@
 
 ![相机和 32 线激光雷达在森林中巡航，左侧为三维点云，右侧为同步更新的深度图和距离图](docs/media/patrol.webp)
 
-[森林示例](examples/patrol.json)把同一棵树的点云 [tree.ply](data/tree.ply) 放在 24 个位置。左边的彩色点是传感器刚刚扫到的表面，右上是深度图，右下是展开的 360° 雷达扫描。暖色近，冷色远，黑色表示没有有效回波。
+[森林巡航](examples/patrol.json)中，左边的彩色点是传感器刚刚扫到的表面，右上是相机深度图，右下是展开的 360° 雷达扫描。暖色近，冷色远，黑色表示没有有效回波。
+
+图旁的毫秒数是各传感器生成这一帧图像的耗时，包含数据回传，不含点云转换和窗口绘制。动图录于 RTX 4060 Laptop，按 10 帧/秒播放。
 
 ## 跑一圈
 
@@ -16,7 +18,7 @@ uv run voxelsim --config examples/patrol.json --show
 
 按空格暂停，试着从侧面看树干上的扫描线。左键拖动旋转视角，右键拖动平移，滚轮缩放。按 **R** 复位，**Esc** 退出。
 
-| [北门点云](examples/north_gate.json) · 相机下倾 45° | [封闭房间](voxelsimulator/scenes.py) · 16 线雷达 |
+| [北门点云](examples/north_gate.json) · 相机下倾 45°（CUDA） | [封闭房间](voxelsimulator/scenes.py) · 16 线雷达（CPU） |
 | --- | --- |
 | [![北门点云的体素地图、相机视锥和深度图](docs/media/north-gate.png)](docs/media/north-gate.png) | [![封闭房间内墙面和地板上的激光扫描线](docs/media/room.png)](docs/media/room.png) |
 
