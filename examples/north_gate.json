@@ -1,0 +1,16 @@
+{
+  "scene": {"ply": "../data/north_gate.ply", "voxel_size": 0.03, "scale": 0.1},
+  "xyz": [0, 1, 1],
+  "velocity": [0.1, 0, 0],
+  "frames": 101,
+  "dt": 0.01,
+  "camera": {
+    "model": {"width": 160, "height": 90, "fx": 80},
+    "mount": {"rpy_deg": [0, 45, 0]},
+    "hz": 33, "minimum": 0.1, "maximum": 20
+  },
+  "lidar": {
+    "model": {"channels": 16, "h_res": 1, "v_range": [-15, 15]},
+    "hz": 10, "minimum": 0.1, "maximum": 20
+  }
+}

@@ -25,14 +25,14 @@ def save_frame(path, frame, *, png=False):
     """Preserve invalid samples, sensor calibration, pose and simulation time."""
     path = Path(path)
     camera = isinstance(frame.sensor, DepthCamera)
-    data = dict(
-        values=frame.values,
-        timestamp=frame.timestamp,
-        rotation=frame.pose.rotation,
-        translation=frame.pose.translation,
-        kind="depth" if camera else "range",
-        calibration=json.dumps(asdict(frame.sensor)),
-    )
+    data = {
+        "values": frame.values,
+        "timestamp": frame.timestamp,
+        "rotation": frame.pose.rotation,
+        "translation": frame.pose.translation,
+        "kind": "depth" if camera else "range",
+        "calibration": json.dumps(asdict(frame.sensor)),
+    }
     if not camera:
         data["points"] = frame.points()
     np.savez_compressed(path.with_suffix(".npz"), **data)

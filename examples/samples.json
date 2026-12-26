@@ -1,0 +1,12 @@
+{
+  "scene": {"kind": "pillars", "seed": 7, "count": 40},
+  "frames": 50,
+  "sample": {
+    "seed": 123,
+    "xyz_min": [-8, -6, 0.8],
+    "xyz_max": [8, 6, 3],
+    "rpy_min": [-10, -15, -180],
+    "rpy_max": [10, 15, 180],
+    "clearance": 0.5
+  }
+}

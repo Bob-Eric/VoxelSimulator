@@ -1,0 +1,8 @@
+{
+  "scene": {"kind": "forest", "seed": 3, "count": 12, "voxel_size": 0.1, "tree": "../data/tree.ply"},
+  "trajectory": [
+    {"time": 0, "xyz": [-2, 0, 1.5]},
+    {"time": 0.5, "xyz": [-1, 0, 1.5], "rpy_deg": [0, 5, 20]},
+    {"time": 1, "xyz": [0, 0, 1.5], "rpy_deg": [0, 0, 45]}
+  ]
+}

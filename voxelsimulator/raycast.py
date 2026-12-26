@@ -50,7 +50,7 @@ def _cast(
         scale = ray[0]
     best = maximum / scale
     query = wp.bvh_query_ray(tree, origin, direction)
-    index = int(0)
+    index = wp.int32(0)
     hit = bool(False)
     while wp.bvh_query_next(query, index, best):
         t = _entry(origin, direction, lower[index], upper[index], best)

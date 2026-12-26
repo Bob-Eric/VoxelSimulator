@@ -1,0 +1,8 @@
+{
+  "scene": {"ply": "../data/north_gate.ply", "voxel_size": 0.03, "scale": 0.1},
+  "camera": {"model": {"width": 1600, "height": 900, "fx": 600}},
+  "lidar": null,
+  "frames": 10,
+  "xyz": [0, 1, 1],
+  "rpy_deg": [0, 45, 0]
+}

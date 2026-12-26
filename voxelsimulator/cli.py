@@ -83,7 +83,7 @@ def trajectory(config, scene):
 
 def run(config, base, args):
     if not isinstance(config, dict):
-        raise ValueError("expected a JSON object")
+        raise TypeError("expected a JSON object")
     if args.frames is not None:
         config = {**config, "frames": args.frames}
     allowed = {
@@ -126,13 +126,13 @@ def run(config, base, args):
             for name, frame in frames.items():
                 save_frame(output / f"{i:06d}_{name}", frame, png=args.png)
             steps.append(
-                dict(
-                    step=i,
-                    time=timestamp,
-                    xyz=body.translation.tolist(),
-                    rotation=body.rotation.tolist(),
-                    sensors=list(frames),
-                )
+                {
+                    "step": i,
+                    "time": timestamp,
+                    "xyz": body.translation.tolist(),
+                    "rotation": body.rotation.tolist(),
+                    "sensors": list(frames),
+                }
             )
         if args.show and "camera" in frames:
             from .viewer import show_depth
